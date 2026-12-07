@@ -14,7 +14,6 @@ const int PWM_MAX = (1 << resolution) - 1;   // 1023
 // ---------------- Encoder and sample time ----------------
 const uint PPR_encoder = 385;
 const unsigned long t_window = 10;           // periodo de control en ms
-const float Ts = t_window / 1000.0f;
 static const DRAM_ATTR int8_t QUAD_TABLE[16] = {
    0, -1, +1,  0,
   +1,  0,  0, -1,
@@ -25,9 +24,9 @@ static const DRAM_ATTR int8_t QUAD_TABLE[16] = {
 // ---------------- PID CON LIBRERÍA ----------------
 float Kp = 0.0719f;
 float Ki = 2.36f;    // Ki = Kp / Ti
-float kd = 0.0f;
+float Kd = 0.0f;
 
-PID::PIDParameters<float> parameters(Kp, Ki, kd);
+PID::PIDParameters<float> parameters(Kp, Ki, Kd);
 PID::PIDController<float> pidControllerM1(parameters); //Two templates are required for setting different inputs
 PID::PIDController<float> pidControllerM2(parameters);
 // ---------------- Clase motor ( con todas las funciones para actualizar pid y demás) ----------------
@@ -45,6 +44,7 @@ public:
     //Motor state variables
     int pos_prev = 0;
     int pos = 0;
+    int odom_prev = 0; //Odometry previous counter
     float vel = 0.0f;
     int32_t referencia = 0; //in ticks/s (x4)
     int32_t m = 0; //control action
@@ -82,11 +82,19 @@ public:
 
         return true;
     }
+    float getDeltaRad()
+    {
+        int odom = ISRCounter;
+        int delta = odom - odom_prev;
+        odom_prev = odom;
+
+        return delta*conv;
+    }
     // Debe llamarse una vez cada t_window ms
     float computeGetVelocity(bool Rads)
     {
         pos = ISRCounter;
-        vel = 1000.0f * (pos - pos_prev) / t_window;   // counts/s
+        vel = 1000.0f * (pos - pos_prev) / t_window;   // ticks/s
         pos_prev = pos;
 
         if(Rads)  return vel*conv;
@@ -143,21 +151,53 @@ void IRAM_ATTR handleEncoderISR2() {
     motor2.encoderState = currentState;
 }
 
-// ---------------- Inverse Kinematics ----------------
+//---------------- Inverse kinematics --------------
 void inverseKinematics(float vp, float w)
 {
-    float vl = vp + w*(L/2);
-    float vr = vp - w*(L/2);
+    //This functions receives the speed references of the robot and returns the necessary motor speeds directly to pointers motor_1 and motor_2
+    //Linear speed in m/s of the wheels
+    float vl = vp - w*(L/2);
+    float vr = vp + w*(L/2);
 
+    //Angular speed in rad/s of the wheels
+
+    float wl = vl/R;
+    float wr = vr/R;
+
+    //Angular speed in ticks/s, units that the controller can handle
     const float k =  motor1.getConv();
+    motor1.referencia = lroundf( wl/k);
+    motor2.referencia = lroundf(wr/k);
 
-    motor1.referencia = lroundf( vl/k);
-    motor2.referencia = lroundf(vr/k);
-
-    pidControllerM1.Setpoint = motor1.referencia;
+    //PID setpoint assign in order to give the controller new reference
+    pidControllerM1.Setpoint= motor1.referencia;
     pidControllerM2.Setpoint = motor2.referencia;
 }
+//---------------- Odometry --------------
+struct Pose { float x = 0.0f, y = 0.0f, theta = 0.0f; };
+Pose pose;
 
+void updateOdometry()
+{
+    // Read both deltas at the same time
+    const float dRadL = motor1.getDeltaRad();    
+    const float dRadR = motor2.getDeltaRad();   
+
+    const float dsL = R * dRadL;                 // m
+    const float dsR = R * dRadR;                 // m
+
+    const float ds     = 0.5f * (dsL + dsR);
+    const float dtheta = (dsR - dsL) / L;       
+
+    
+    const float thetaMid = pose.theta + 0.5f * dtheta;
+    pose.x += ds * cosf(thetaMid);
+    pose.y += ds * sinf(thetaMid);
+
+    
+    const float thetaNew = pose.theta + dtheta;
+    pose.theta = atan2f(sinf(thetaNew), cosf(thetaNew));
+}
 void setup()
 {
     //Initialisation of serial comunication
@@ -189,10 +229,10 @@ void setup()
 void loop()
 {
      if (Serial.available() > 0) {
-        String dato = Serial.readStringUntil('\n');
-        motor1.referencia = dato.toInt(); 
-        motor2.referencia = dato.toInt();
+        String dato = Serial.readStringUntil('\n'); //Now we suppose that the reference is only vp 
+        float vp = dato.toFloat(); 
         
+        inverseKinematics( vp, 0.0); 
     }
 
     //Update pid controller of both motors
