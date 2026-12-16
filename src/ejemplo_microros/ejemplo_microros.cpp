@@ -1,79 +1,77 @@
+
 #include <Arduino.h>
-
 #include <micro_ros_platformio.h>
+#include <WiFi.h>
 
-//Inclusion de cabeceras de micro-ROS
-#include <rcl/rcl.h> //API base de ROS2
-#include <rcl/error_handling.h> //Macros para detectar/gestionar erruores
-#include <rclc/rclc.h> 
-#include <rclc/executor.h> //Planificador que lanza callbacks
+#include <rcl/rcl.h>
+#include <rclc/rclc.h>
 
-#include <std_msgs/msg/int32.h> //Definición del mensaje Int32
-#include <stdio.h> //Para el print F
-// ---------------- MICRO-ROS ----------------
+// Datos de la red WiFi
+char ssid[] = "Galaxy A55 5G C3D8";
+char psk[]  = "burger33";
+
+// IP local del ordenador donde se ejecuta micro-ROS Agent
+IPAddress agent_ip(10, 26, 255, 116); // Sustituir por tu IP
+size_t agent_port = 8888;
 
 rcl_allocator_t allocator;
 rclc_support_t support;
 rcl_node_t node;
-rcl_publisher_t publisher;
 
-std_msgs__msg__Int32 msg;
+void error_loop() {
+    while (true) {
+        Serial.println("Error inicializando micro-ROS");
+        delay(1000);
+    }
+}
 
-int contador = 0;
+#define RCCHECK(fn) { \
+    rcl_ret_t rc = fn; \
+    if (rc != RCL_RET_OK) { \
+        Serial.print("Error en "); \
+        Serial.print(#fn); \
+        Serial.print(" | Codigo: "); \
+        Serial.println(rc); \
+        error_loop(); \
+    } \
+}
 
-// ---------------- SETUP ----------------
-
-void setup()
-{
-    // Puerto serie USB
+void setup() {
     Serial.begin(115200);
     delay(2000);
 
-    // Transporte micro-ROS por puerto serie
-    set_microros_serial_transports(Serial);
+    Serial.println("Conectando a micro-ROS por WiFi...");
 
-    delay(2000);
+    // Configurar transporte WiFi/UDP
+    set_microros_wifi_transports(ssid, psk, agent_ip, agent_port);
 
+    set_microros_wifi_transports(ssid, psk, agent_ip, agent_port);
+
+    delay(3000);
+
+    Serial.print("IP del ESP32: ");
+    Serial.println(WiFi.localIP());
+
+    Serial.print("IP del Agent: ");
+    Serial.println(agent_ip);
+
+    Serial.println("Inicializando micro-ROS...");
+    // Inicializar micro-ROS
     allocator = rcl_get_default_allocator();
 
-    // Inicializar ROS 2
-    rclc_support_init(
-        &support,
-        0,
-        NULL,
-        &allocator
-    );
+    RCCHECK(rclc_support_init(&support, 0, NULL, &allocator));
 
-    // Crear nodo
-    rclc_node_init_default(
+    // Crear nodo ROS 2
+    RCCHECK(rclc_node_init_default(
         &node,
-        "esp32_node",
+        "esp32_robot",
         "",
         &support
-    );
+    ));
 
-    // Crear publisher
-    rclc_publisher_init_default(
-        &publisher,
-        &node,
-        ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, Int32),
-        "/ping"
-    );
-
-    msg.data = 0;
+    Serial.println("Nodo micro-ROS inicializado correctamente");
 }
 
-// ---------------- LOOP ----------------
-
-void loop()
-{
-    msg.data = contador++;
-
-    rcl_publish(
-        &publisher,
-        &msg,
-        NULL
-    );
-
+void loop() {
     delay(1000);
 }

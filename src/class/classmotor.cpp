@@ -2,6 +2,12 @@
 #include <numbers>
 #include <PIDController.hpp>
 
+//---------Libraries for wifi and ROS communication------
+#include <micro_ros_platformio.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <rcl/rcl.h>
+#include <rclc/rclc.h>
 // ---------------- Constructive parameters of the Robot ----------------
 const float L = 0.0;
 const float R = 0.0;
@@ -67,9 +73,9 @@ public:
     }
 
     //Actualizar valor PID
-    bool updatePID(PID::PIDController<float>* pid)
+    bool updatePID(PID::PIDController<float>* pid, bool update)
     {
-        if (!pid->Update()) return false;
+        if (!update) return false; //! operador loigco not
 
         // Acción de control
         m = static_cast<int32_t>(pid->Output);
@@ -173,10 +179,10 @@ void inverseKinematics(float vp, float w)
     pidControllerM1.Setpoint= motor1.referencia;
     pidControllerM2.Setpoint = motor2.referencia;
 }
+
 //---------------- Odometry --------------
 struct Pose { float x = 0.0f, y = 0.0f, theta = 0.0f; };
 Pose pose;
-
 void updateOdometry()
 {
     // Read both deltas at the same time
@@ -197,6 +203,116 @@ void updateOdometry()
     
     const float thetaNew = pose.theta + dtheta;
     pose.theta = atan2f(sinf(thetaNew), cosf(thetaNew));
+}
+
+//------Task selector -----
+
+enum Task {
+    TASK_1,
+    TASK_2,
+    TASK_3,
+    TASK_4,
+    TASK_5,
+    TASK_6,
+    TASK_7
+};
+Task currentTask = TASK_1;
+uint8_t  state = 0;
+void serialTaskSelector()
+{
+    static String input = "";
+
+    while (Serial.available() > 0)
+    {
+        char c = Serial.read();
+
+        if (c == '\n')
+        {
+            int task = input.toInt();
+
+            if (task >= 1 && task <= 7)
+            {
+                currentTask = static_cast<Task>(task - 1);
+                Serial.printf("Tarea seleccionada: %d\n", task);
+            }
+            else
+            {
+                Serial.println("Tarea no valida");
+            }
+
+            input = "";
+        }
+        else if (c != '\r')
+        {
+            input += c;
+        }
+    }
+}
+
+//------Task 1-----
+void task1()
+{
+     
+    static unsigned long startTime = 0;
+
+    if (state == 0)
+    {
+        inverseKinematics(0.1, 0.0);
+        startTime = millis();
+        state = 1;
+    }
+
+    if (state == 1 && millis() - startTime >= 20000)
+    {
+        inverseKinematics(0.0, 0.0);
+        state = 2;
+    }
+}
+//------Task 2-----
+void task2()
+{
+    
+    static float x0 = 0.0; //Begginning pose
+    static float y0 = 0.0;
+
+    if (state == 0)
+    {
+        x0 = pose.x;
+        y0 = pose.y;
+
+        inverseKinematics(0.1, 0.0);
+        state = 1;
+    }
+    if (state == 1)
+        {
+            float d = sqrt(
+            (pose.x - x0) * (pose.x - x0) +
+            (pose.y - y0) * (pose.y - y0)
+        );
+
+        if (d >= 2.0)
+        {
+            inverseKinematics(0.0, 0.0);
+            state = 2;
+        }
+    }
+}
+//--------Task 3 ----
+void task3()
+{
+    static unsigned long startTime = 0;
+    if (state == 0)
+    {
+        inverseKinematics(0.2513, 0.6283);
+        startTime = millis();
+        state = 1;
+    }
+
+    if (state == 1 && millis() - startTime >= 10000)
+    {
+        inverseKinematics(0.0, 0.0);
+        state = 2;
+    }
 }
 void setup()
 {
@@ -226,18 +342,39 @@ void setup()
     pidControllerM2.SetOutputLimits( -PWM_MAX, PWM_MAX);
     pidControllerM2.TurnOn();
 }
+
+//--------Loop code
 void loop()
 {
-     if (Serial.available() > 0) {
-        String dato = Serial.readStringUntil('\n'); //Now we suppose that the reference is only vp 
-        float vp = dato.toFloat(); 
-        
-        inverseKinematics( vp, 0.0); 
+    serialTaskSelector(); //Choosing task
+    static Task previousTask = currentTask; //Keeps the value between calls, it is only assigned to currentTask once
+
+    if ( currentTask != previousTask)
+    {
+        state = 0;
+
+        previousTask = currentTask;
     }
+   
+
+    bool update1 = pidControllerM1.Update(); //Timer counter surpassed PID frecuency
+    bool update2 = pidControllerM2.Update();
+
+    if (update1)
+        updateOdometry(); //Calculate odometry if the time step ocurred
 
     //Update pid controller of both motors
-    motor1.updatePID(&pidControllerM1);
-    motor2.updatePID(&pidControllerM2);
+    motor1.updatePID(&pidControllerM1, update1);
+    motor2.updatePID(&pidControllerM2, update2);
 
-
+    switch (currentTask) //Task selection
+    {
+        case TASK_1: task1(); break;
+        case TASK_2: task2(); break;
+        case TASK_3: task3(); break;
+        case TASK_4: task4(); break;
+        case TASK_5: task5(); break;
+        case TASK_6: task6(); break;
+        case TASK_7: task7(); break;
+    }
 }
