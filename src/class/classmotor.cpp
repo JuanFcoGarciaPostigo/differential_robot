@@ -5,12 +5,26 @@
 //---------Libraries for wifi and ROS communication------
 #include <micro_ros_platformio.h>
 #include <WiFi.h>
-#include <WebServer.h>
+#include "robot_web.h" //server creado 
 #include <rcl/rcl.h>
 #include <rclc/rclc.h>
+//---------Parameters and variables for Wifi-----
+// ---------------- WiFi ----------------
+char ssid[] = "";
+char psk[]  = "";
+
+IPAddress agent_ip(10, 26, 255, 116); //Ip of where the agent is, in this case it is the laptop
+size_t agent_port = 8888;
+
+// ---------------- micro-ROS ----------------
+rcl_allocator_t allocator;
+rclc_support_t support;
+rcl_node_t node;
+
+
 // ---------------- Constructive parameters of the Robot ----------------
-const float L = 0.0;
-const float R = 0.0;
+const float L = 0.188;
+const float R = 0.035;
 
 // ---------------- PWM ----------------
 const int freq = 1000;
@@ -77,6 +91,11 @@ public:
     {
         if (!update) return false; //! operador loigco not
 
+        if (pid->Setpoint == 0) { //Si el setpoint es 0, hay que resettear el PID para eliminar la integral
+            pid->TurnOff();
+            pid->TurnOn();      // integral a 0
+            pid->Output = 0;    // PWM a 0
+        }
         // Acción de control
         m = static_cast<int32_t>(pid->Output);
         // Cálculo de la velocidad (counts/s)
@@ -131,8 +150,8 @@ private:
   
 };
 // ---------------- Motores (globales para poder usarlos en loop) ----------------
-motor motor1(26, 27, PPR_encoder, 32, 33); //Motor SGM25
-motor motor2(16, 17, PPR_encoder, 18, 19); //Motor JGA25
+motor motor1(27, 26, PPR_encoder, 32, 33); //Motor SGM25, Rueda izquierda
+motor motor2(17, 16, PPR_encoder, 19, 18); //Motor JGA25, Rueda derecha
 
 // ---------------- ISR encoder 1----------------
 void IRAM_ATTR handleEncoderISR1() {
@@ -172,8 +191,8 @@ void inverseKinematics(float vp, float w)
 
     //Angular speed in ticks/s, units that the controller can handle
     const float k =  motor1.getConv();
-    motor1.referencia = lroundf( wl/k);
-    motor2.referencia = lroundf(wr/k);
+    motor1.referencia = lroundf(wr/k);
+    motor2.referencia = lroundf(wl/k);
 
     //PID setpoint assign in order to give the controller new reference
     pidControllerM1.Setpoint= motor1.referencia;
@@ -186,8 +205,8 @@ Pose pose;
 void updateOdometry()
 {
     // Read both deltas at the same time
-    const float dRadL = motor1.getDeltaRad();    
-    const float dRadR = motor2.getDeltaRad();   
+    const float dRadR = motor1.getDeltaRad();    
+    const float dRadL = motor2.getDeltaRad();   
 
     const float dsL = R * dRadL;                 // m
     const float dsR = R * dRadR;                 // m
@@ -208,6 +227,7 @@ void updateOdometry()
 //------Task selector -----
 
 enum Task {
+    STANDBY,
     TASK_1,
     TASK_2,
     TASK_3,
@@ -216,9 +236,18 @@ enum Task {
     TASK_6,
     TASK_7
 };
-Task currentTask = TASK_1;
+Task currentTask = STANDBY;
 uint8_t  state = 0;
-void serialTaskSelector()
+void selectTask(uint8_t task)
+{
+    if (task >= 0 && task <= 7)
+    {
+        currentTask = static_cast<Task>(task);
+        state = 0;
+    }
+}
+//It is commented because we are not using the serialTask but maybe we could use it on the future
+/*void serialTaskSelector()
 {
     static String input = "";
 
@@ -248,7 +277,13 @@ void serialTaskSelector()
         }
     }
 }
+*/
+//------Standby -----
+void stop()
+{
 
+    inverseKinematics(0.0, 0.0);
+}
 //------Task 1-----
 void task1()
 {
@@ -314,12 +349,21 @@ void task3()
         state = 2;
     }
 }
+//--------Task 4 ----
+void task4(){}
+//--------Task 5 ----
+void task5(){}
+//--------Task 6 ----
+void task6(){}
+//--------Task 7 ----
+void task7(){}
 void setup()
 {
     //Initialisation of serial comunication
     Serial.begin(115200);
     Serial.setTimeout(20);
 
+   
     //Initialisation of the motor
     motor1.begin();
     motor2.begin();
@@ -341,18 +385,32 @@ void setup()
     pidControllerM2.SetSampleTime(t_window);
     pidControllerM2.SetOutputLimits( -PWM_MAX, PWM_MAX);
     pidControllerM2.TurnOn();
+
+    //-------Conexion Wifi e inicialización del servidor
+    Serial.println("Conectando al WiFi...");
+    WiFi.begin(ssid, psk);
+    while (WiFi.status() != WL_CONNECTED)
+    {
+        delay(500);
+        Serial.print(".");
+    }
+
+    Serial.println("\nWiFi conectado");
+    Serial.print("IP del ESP32: ");
+    Serial.println(WiFi.localIP());
+    initWebServer();
+    Serial.println("Servidor web iniciado");
 }
 
 //--------Loop code
 void loop()
 {
-    serialTaskSelector(); //Choosing task
+    handleWebServer();
     static Task previousTask = currentTask; //Keeps the value between calls, it is only assigned to currentTask once
 
     if ( currentTask != previousTask)
     {
         state = 0;
-
         previousTask = currentTask;
     }
    
@@ -361,14 +419,21 @@ void loop()
     bool update2 = pidControllerM2.Update();
 
     if (update1)
+    { 
+        //-------Trama para ver velocidaes
+        Serial.printf("VL: %.4f | VR: %.4f\n", motor1.vel, motor2.vel);
+        
+        //-------Trama para ver velocidaes
         updateOdometry(); //Calculate odometry if the time step ocurred
-
+    }
     //Update pid controller of both motors
     motor1.updatePID(&pidControllerM1, update1);
     motor2.updatePID(&pidControllerM2, update2);
 
+
     switch (currentTask) //Task selection
     {
+        case STANDBY: stop(); break;
         case TASK_1: task1(); break;
         case TASK_2: task2(); break;
         case TASK_3: task3(); break;
