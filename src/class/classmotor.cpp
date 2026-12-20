@@ -1,19 +1,19 @@
 #include <Arduino.h>
 #include <numbers>
 #include <PIDController.hpp>
-
 //---------Libraries for wifi and ROS communication------
 #include <micro_ros_platformio.h>
 #include <WiFi.h>
 #include "robot_web.h" //server creado 
 #include <rcl/rcl.h>
 #include <rclc/rclc.h>
-//---------Parameters and variables for Wifi-----
-// ---------------- WiFi ----------------
-char ssid[] = "";
-char psk[]  = "";
+//----------Micro-ros type include
+#include <geometry_msgs/msg/pose2_d.h>
 
-IPAddress agent_ip(10, 26, 255, 116); //Ip of where the agent is, in this case it is the laptop
+//---------Parameters and variables for Wifi-----
+#include "secrets.h"
+
+IPAddress agent_ip(172, 25, 226, 116); //Ip of where the agent is, in this case it is the laptop
 size_t agent_port = 8888;
 
 // ---------------- micro-ROS ----------------
@@ -21,7 +21,11 @@ rcl_allocator_t allocator;
 rclc_support_t support;
 rcl_node_t node;
 
+rcl_publisher_t pose_publisher = rcl_get_zero_initialized_publisher();
+geometry_msgs__msg__Pose2D pose_msg;
 
+const unsigned long t_pubodom = 100; //Publicamos odometria cada 0.1
+unsigned long t_pubodomctrl = 0; //Tiempo control de la publicación de la odometría 
 // ---------------- Constructive parameters of the Robot ----------------
 const float L = 0.188;
 const float R = 0.035;
@@ -349,14 +353,77 @@ void task3()
         state = 2;
     }
 }
+void publishOdometry()
+{
+    pose_msg.x = pose.x;
+    pose_msg.y = pose.y;
+    pose_msg.theta = pose.theta;
+
+
+    rcl_ret_t ret = rcl_publish( &pose_publisher, &pose_msg, NULL);
+    if (ret != RCL_RET_OK) Serial.printf("rcl_publish error: %d\n", ret);
+}
 //--------Task 4 ----
-void task4(){}
+const float Kp_theta = 0.5f;   // rad/s per rad 
+const float W_MAX    = 0.5f;   // rad/s, angular speed saturation
+void task4()
+{
+      static float x0, y0, theta0; //It only initializes one time at the first call
+
+    if (state == 0)
+    {
+        x0 = pose.x; y0 = pose.y; theta0 = pose.theta; 
+        state = 1;
+    }
+    if (state == 1)
+    {
+        float e = theta0 - pose.theta;
+        e = atan2f(sinf(e), cosf(e));                  // normaliza a [-pi, pi]
+        float w = constrain(Kp_theta * e, -W_MAX, W_MAX); 
+        inverseKinematics(0.1f, w);
+
+        float d = (pose.x - x0) * cosf(theta0)
+        + (pose.y - y0) * sinf(theta0); //De pose difference is being projected in the initial line being described by theta0
+        if (d >= 2.0f) { inverseKinematics(0.0f, 0.0f); state = 2; }
+    }
+}
 //--------Task 5 ----
 void task5(){}
 //--------Task 6 ----
 void task6(){}
 //--------Task 7 ----
 void task7(){}
+
+//--------Micro-Ros initialisation function-------
+bool initMicroROS()
+{
+    // Allocator
+    allocator = rcl_get_default_allocator();
+
+    // Support
+    if (rclc_support_init(&support, 0, NULL, &allocator) != RCL_RET_OK)
+        return false;
+
+    // Node
+    if (rclc_node_init_default(
+        &node,
+        "robot_node",
+        "",
+        &support) != RCL_RET_OK)
+        return false;
+
+    // Initialize pose message
+    geometry_msgs__msg__Pose2D__init(&pose_msg);
+    // Publisher
+    if (rclc_publisher_init_default( 
+        &pose_publisher,
+        &node,
+        ROSIDL_GET_MSG_TYPE_SUPPORT(geometry_msgs, msg, Pose2D),
+        "/Pose2D") != RCL_RET_OK)
+        return false;
+
+    return true;
+}
 void setup()
 {
     //Initialisation of serial comunication
@@ -388,7 +455,7 @@ void setup()
 
     //-------Conexion Wifi e inicialización del servidor
     Serial.println("Conectando al WiFi...");
-    WiFi.begin(ssid, psk);
+    WiFi.begin(WIFI_SSID, WIFI_PSK);
     while (WiFi.status() != WL_CONNECTED)
     {
         delay(500);
@@ -400,6 +467,19 @@ void setup()
     Serial.println(WiFi.localIP());
     initWebServer();
     Serial.println("Servidor web iniciado");
+
+    //Initialise ESP32 micro-ros communication
+    set_microros_wifi_transports(WIFI_SSID, WIFI_PSK, agent_ip, agent_port); //this command establishes communication between ros2 agent and esp32 client via wifi
+
+    if (initMicroROS())
+    {
+        Serial.println("Micro-ROS inicializado correctamente");
+    }
+    else
+    {
+        Serial.println("Error inicializando micro-ROS");
+    }
+    delay(2000);
 }
 
 //--------Loop code
@@ -420,16 +500,16 @@ void loop()
 
     if (update1)
     { 
-        //-------Trama para ver velocidaes
-        Serial.printf("VL: %.4f | VR: %.4f\n", motor1.vel, motor2.vel);
-        
-        //-------Trama para ver velocidaes
         updateOdometry(); //Calculate odometry if the time step ocurred
+    }
+    if ( millis() - t_pubodomctrl > t_pubodom)
+    {
+        //publishOdometry(); //Publish odometry
+        t_pubodomctrl = millis(); 
     }
     //Update pid controller of both motors
     motor1.updatePID(&pidControllerM1, update1);
     motor2.updatePID(&pidControllerM2, update2);
-
 
     switch (currentTask) //Task selection
     {

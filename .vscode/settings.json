@@ -10,5 +10,38 @@
         "/opt/ros/humble/local/lib/python3.10/dist-packages"
         
     ],
-    "python.defaultInterpreterPath": "/home/kifrixx/.platformio/penv/bin/python"
+    "python.defaultInterpreterPath": "/home/kifrixx/.platformio/penv/bin/python",
+    
+    "terminal.integrated.profiles.linux": {
+        "PlatformIO": {
+            "path": "/bin/bash",
+            "args": [
+                "-c",
+                "source ~/.platformio/penv/bin/activate; exec bash"
+            ]
+        },
+        "ROS 2": {
+            "path": "/bin/bash",
+            "args": [
+                "-c",
+                "source /opt/ros/humble/setup.bash; exec bash"
+            ]
+        },
+        "micro-ROS Agent": {
+            "path": "/bin/bash",
+            "args": [
+                "-c",
+                "source /opt/ros/humble/setup.bash; source ~/microros_ws/install/setup.bash; exec bash"
+            ]
+        },
+        "PlotJuggler": {
+        "path": "/bin/bash",
+        "args": [
+            "-c",
+            "source /opt/ros/humble/setup.bash; ros2 run plotjuggler plotjuggler; exec bash"
+        ]
+    }
+    },
+    "terminal.integrated.defaultProfile.linux": "PlatformIO"
+
 }
