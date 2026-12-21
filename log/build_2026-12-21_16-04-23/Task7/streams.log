@@ -1,0 +1,33 @@
+[1.631s] Invoking command in '/home/kifrixx/differential_robot/src/Task7': PS1=\[\e]0;\u@\h: \w\a\]${debian_chroot:+($debian_chroot)}\[\033[01;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ PYTHONPATH=/home/kifrixx/differential_robot/build/Task7/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/kifrixx/differential_robot/install/Task7/lib/python3.10/site-packages:${PYTHONPATH} VIRTUAL_ENV_PROMPT=(penv) /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/Task7 build --build-base /home/kifrixx/differential_robot/build/Task7/build install --record /home/kifrixx/differential_robot/build/Task7/install.log --install-scripts $base/lib/Task7 --single-version-externally-managed install_data
+[2.079s] running egg_info
+[2.080s] creating ../../build/Task7/Task7.egg-info
+[2.082s] writing ../../build/Task7/Task7.egg-info/PKG-INFO
+[2.082s] writing dependency_links to ../../build/Task7/Task7.egg-info/dependency_links.txt
+[2.083s] writing entry points to ../../build/Task7/Task7.egg-info/entry_points.txt
+[2.083s] writing requirements to ../../build/Task7/Task7.egg-info/requires.txt
+[2.084s] writing top-level names to ../../build/Task7/Task7.egg-info/top_level.txt
+[2.085s] writing manifest file '../../build/Task7/Task7.egg-info/SOURCES.txt'
+[2.090s] reading manifest file '../../build/Task7/Task7.egg-info/SOURCES.txt'
+[2.091s] writing manifest file '../../build/Task7/Task7.egg-info/SOURCES.txt'
+[2.092s] running build
+[2.092s] running build_py
+[2.092s] creating /home/kifrixx/differential_robot/build/Task7/build
+[2.093s] creating /home/kifrixx/differential_robot/build/Task7/build/lib
+[2.094s] creating /home/kifrixx/differential_robot/build/Task7/build/lib/Task7
+[2.096s] copying Task7/__init__.py -> /home/kifrixx/differential_robot/build/Task7/build/lib/Task7
+[2.096s] running install
+[2.097s] running install_lib
+[2.099s] creating /home/kifrixx/differential_robot/install/Task7/lib/python3.10/site-packages/Task7
+[2.100s] copying /home/kifrixx/differential_robot/build/Task7/build/lib/Task7/__init__.py -> /home/kifrixx/differential_robot/install/Task7/lib/python3.10/site-packages/Task7
+[2.101s] byte-compiling /home/kifrixx/differential_robot/install/Task7/lib/python3.10/site-packages/Task7/__init__.py to __init__.cpython-310.pyc
+[2.102s] running install_data
+[2.102s] creating /home/kifrixx/differential_robot/install/Task7/share/ament_index
+[2.103s] creating /home/kifrixx/differential_robot/install/Task7/share/ament_index/resource_index
+[2.104s] creating /home/kifrixx/differential_robot/install/Task7/share/ament_index/resource_index/packages
+[2.105s] copying resource/Task7 -> /home/kifrixx/differential_robot/install/Task7/share/ament_index/resource_index/packages
+[2.105s] copying package.xml -> /home/kifrixx/differential_robot/install/Task7/share/Task7
+[2.106s] running install_egg_info
+[2.109s] Copying ../../build/Task7/Task7.egg-info to /home/kifrixx/differential_robot/install/Task7/lib/python3.10/site-packages/Task7-0.0.0-py3.10.egg-info
+[2.112s] running install_scripts
+[2.148s] writing list of installed files to '/home/kifrixx/differential_robot/build/Task7/install.log'
+[2.188s] Invoked command in '/home/kifrixx/differential_robot/src/Task7' returned '0': PS1=\[\e]0;\u@\h: \w\a\]${debian_chroot:+($debian_chroot)}\[\033[01;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ PYTHONPATH=/home/kifrixx/differential_robot/build/Task7/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/kifrixx/differential_robot/install/Task7/lib/python3.10/site-packages:${PYTHONPATH} VIRTUAL_ENV_PROMPT=(penv) /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/Task7 build --build-base /home/kifrixx/differential_robot/build/Task7/build install --record /home/kifrixx/differential_robot/build/Task7/install.log --install-scripts $base/lib/Task7 --single-version-externally-managed install_data

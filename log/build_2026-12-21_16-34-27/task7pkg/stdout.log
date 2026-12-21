@@ -1,0 +1,21 @@
+running egg_info
+writing ../../build/task7pkg/task7pkg.egg-info/PKG-INFO
+writing dependency_links to ../../build/task7pkg/task7pkg.egg-info/dependency_links.txt
+writing entry points to ../../build/task7pkg/task7pkg.egg-info/entry_points.txt
+writing requirements to ../../build/task7pkg/task7pkg.egg-info/requires.txt
+writing top-level names to ../../build/task7pkg/task7pkg.egg-info/top_level.txt
+reading manifest file '../../build/task7pkg/task7pkg.egg-info/SOURCES.txt'
+writing manifest file '../../build/task7pkg/task7pkg.egg-info/SOURCES.txt'
+running build
+running build_py
+copying task7pkg/follow_carrot_node.py -> /home/kifrixx/differential_robot/build/task7pkg/build/lib/task7pkg
+running install
+running install_lib
+copying /home/kifrixx/differential_robot/build/task7pkg/build/lib/task7pkg/follow_carrot_node.py -> /home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg
+byte-compiling /home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg/follow_carrot_node.py to follow_carrot_node.cpython-310.pyc
+running install_data
+running install_egg_info
+removing '/home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg-0.0.0-py3.10.egg-info' (and everything under it)
+Copying ../../build/task7pkg/task7pkg.egg-info to /home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg-0.0.0-py3.10.egg-info
+running install_scripts
+writing list of installed files to '/home/kifrixx/differential_robot/build/task7pkg/install.log'

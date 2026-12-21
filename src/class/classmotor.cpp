@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <numbers>
 #include <PIDController.hpp>
+#include <array>
 //---------Libraries for wifi and ROS communication------
 #include <micro_ros_platformio.h>
 #include <WiFi.h>
@@ -9,6 +10,10 @@
 #include <rclc/rclc.h>
 //----------Micro-ros type include
 #include <geometry_msgs/msg/pose2_d.h>
+
+//---------FreeRtos includes---------
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 //---------Parameters and variables for Wifi-----
 #include "secrets.h"
@@ -24,11 +29,9 @@ rcl_node_t node;
 rcl_publisher_t pose_publisher = rcl_get_zero_initialized_publisher();
 geometry_msgs__msg__Pose2D pose_msg;
 
-const unsigned long t_pubodom = 100; //Publicamos odometria cada 0.1
-unsigned long t_pubodomctrl = 0; //Tiempo control de la publicación de la odometría 
 // ---------------- Constructive parameters of the Robot ----------------
 const float L = 0.188;
-const float R = 0.035;
+const float R = 0.034;
 
 // ---------------- PWM ----------------
 const int freq = 1000;
@@ -206,26 +209,46 @@ void inverseKinematics(float vp, float w)
 //---------------- Odometry --------------
 struct Pose { float x = 0.0f, y = 0.0f, theta = 0.0f; };
 Pose pose;
+
+// Protege el acceso a la pose entre los dos núcleos
+portMUX_TYPE poseMux = portMUX_INITIALIZER_UNLOCKED;
+
+Pose getPose()
+{
+    Pose localPose;
+
+    portENTER_CRITICAL(&poseMux); //this is necessary because there are two cores modifying the pose so we need to not permit access from the other core while reading
+    localPose = pose;
+    portEXIT_CRITICAL(&poseMux);
+
+    return localPose;
+}
 void updateOdometry()
 {
-    // Read both deltas at the same time
-    const float dRadR = motor1.getDeltaRad();    
-    const float dRadL = motor2.getDeltaRad();   
+    const float dRadR = motor1.getDeltaRad();
+    const float dRadL = motor2.getDeltaRad();
 
-    const float dsL = R * dRadL;                 // m
-    const float dsR = R * dRadR;                 // m
+    const float dsL = R * dRadL;
+    const float dsR = R * dRadR;
 
-    const float ds     = 0.5f * (dsL + dsR);
-    const float dtheta = (dsR - dsL) / L;       
+    const float ds = 0.5f * (dsL + dsR);
+    const float dtheta = (dsR - dsL) / L;
 
-    
-    const float thetaMid = pose.theta + 0.5f * dtheta;
-    pose.x += ds * cosf(thetaMid);
-    pose.y += ds * sinf(thetaMid);
+    // Copia local de la pose
+    Pose p = getPose();
 
-    
-    const float thetaNew = pose.theta + dtheta;
-    pose.theta = atan2f(sinf(thetaNew), cosf(thetaNew));
+    const float thetaMid = p.theta + 0.5f * dtheta;
+
+    p.x += ds * cosf(thetaMid);
+    p.y += ds * sinf(thetaMid);
+
+    const float thetaNew = p.theta + dtheta;
+    p.theta = atan2f(sinf(thetaNew), cosf(thetaNew));
+
+    // Actualizar pose protegida
+    portENTER_CRITICAL(&poseMux);
+    pose = p;
+    portEXIT_CRITICAL(&poseMux);
 }
 
 //------Task selector -----
@@ -310,14 +333,14 @@ void task1()
 //------Task 2-----
 void task2()
 {
-    
+    Pose currentPose = getPose();
     static float x0 = 0.0; //Begginning pose
     static float y0 = 0.0;
 
     if (state == 0)
     {
-        x0 = pose.x;
-        y0 = pose.y;
+        x0 = currentPose.x;
+        y0 = currentPose.y;
 
         inverseKinematics(0.1, 0.0);
         state = 1;
@@ -325,8 +348,8 @@ void task2()
     if (state == 1)
         {
             float d = sqrt(
-            (pose.x - x0) * (pose.x - x0) +
-            (pose.y - y0) * (pose.y - y0)
+            (currentPose.x - x0) * (currentPose.x - x0) +
+            (currentPose.y - y0) * (currentPose.y - y0)
         );
 
         if (d >= 2.0)
@@ -353,42 +376,174 @@ void task3()
         state = 2;
     }
 }
-void publishOdometry()
+//FreeRtos task that run in the other core of the esp32
+void odometryPublisherTask(void * parameter)
 {
-    pose_msg.x = pose.x;
-    pose_msg.y = pose.y;
-    pose_msg.theta = pose.theta;
+    const TickType_t period = pdMS_TO_TICKS(100);
+    TickType_t lastWakeTime = xTaskGetTickCount();
 
+    Pose localPose;
 
-    rcl_ret_t ret = rcl_publish( &pose_publisher, &pose_msg, NULL);
-    if (ret != RCL_RET_OK) Serial.printf("rcl_publish error: %d\n", ret);
+    while (true)
+    {
+        portENTER_CRITICAL(&poseMux);
+        localPose = pose;
+        portEXIT_CRITICAL(&poseMux);
+
+        pose_msg.x = localPose.x;
+        pose_msg.y = localPose.y;
+        pose_msg.theta = localPose.theta;
+
+        rcl_ret_t ret = rcl_publish(
+            &pose_publisher,
+            &pose_msg,
+            NULL
+        );
+
+        if (ret != RCL_RET_OK) {
+            Serial.printf("rcl_publish error: %d\n", ret);
+        }
+
+        vTaskDelayUntil(&lastWakeTime, period);
+    }
 }
 //--------Task 4 ----
-const float Kp_theta = 0.5f;   // rad/s per rad 
+float Kp_theta = 4.0f;   // rad/s per rad 
 const float W_MAX    = 0.5f;   // rad/s, angular speed saturation
 void task4()
 {
-      static float x0, y0, theta0; //It only initializes one time at the first call
-
+    static float x0, y0, theta0; //It only initializes one time at the first call
+    Pose currentPose;
     if (state == 0)
     {
-        x0 = pose.x; y0 = pose.y; theta0 = pose.theta; 
+        currentPose = getPose();
+        x0 = currentPose.x; y0 = currentPose.y; theta0 = currentPose.theta; 
         state = 1;
     }
     if (state == 1)
     {
-        float e = theta0 - pose.theta;
+        currentPose = getPose();
+        float e = theta0 - currentPose.theta;
         e = atan2f(sinf(e), cosf(e));                  // normaliza a [-pi, pi]
         float w = constrain(Kp_theta * e, -W_MAX, W_MAX); 
         inverseKinematics(0.1f, w);
 
-        float d = (pose.x - x0) * cosf(theta0)
-        + (pose.y - y0) * sinf(theta0); //De pose difference is being projected in the initial line being described by theta0
+        float d = (currentPose.x - x0) * cosf(theta0)
+        + (currentPose.y - y0) * sinf(theta0); //De pose difference is being projected in the initial line being described by theta0
         if (d >= 2.0f) { inverseKinematics(0.0f, 0.0f); state = 2; }
     }
 }
 //--------Task 5 ----
-void task5(){}
+struct Waypoint{
+    float x;
+    float y;
+};
+
+Waypoint path[] = {
+    {0.5f, 0.5f},
+    {0.5f, 0.0f},
+    {0.0f, 1.0f},
+    {0.0f, 0.0f}
+};
+const int NUM_POINTS = sizeof(path) / sizeof(path[0]);
+
+int currentPoint = 0;
+void task5()
+{
+
+    static float theta_d;
+    static float x0, y0, theta0;
+    static float xd, yd;
+    Pose currentPose;
+
+    if (state == 0)
+    {
+        currentPose = getPose();
+
+        // Guardar origen de la trayectoria
+        x0 = currentPose.x;
+        y0 = currentPose.y;
+        theta0 = currentPose.theta;
+
+        // Transformar waypoint local a coordenadas globales
+        xd = x0 + path[currentPoint].x * cosf(theta0)
+                - path[currentPoint].y * sinf(theta0);
+
+        yd = y0 + path[currentPoint].x * sinf(theta0)
+                + path[currentPoint].y * cosf(theta0);
+
+        theta_d = atan2f(yd - currentPose.y,
+                        xd - currentPose.x);
+
+        state = 1;
+    }
+
+    // TURNING TO THE OBJECTIVE
+    if (state == 1)
+    {
+        currentPose = getPose();
+
+        float e = theta_d - currentPose.theta;
+        e = atan2f(sinf(e), cosf(e));
+
+        float w = constrain(Kp_theta * e, -W_MAX, W_MAX);
+
+        inverseKinematics(0.0f, w);
+
+        if (fabsf(e) < 0.03f)
+        {
+            inverseKinematics(0.0f, 0.0f);
+
+            // Guardar orientación al terminar el giro
+            theta0 = currentPose.theta;
+
+            state = 2;
+        }
+    }
+    // SECOND PHASE: MOVING TO THE OBJECTIVE
+    if (state == 2)
+    {
+        currentPose = getPose();
+
+        float e = theta0 - currentPose.theta;
+        e = atan2f(sinf(e), cosf(e));                  // normaliza a [-pi, pi]
+        float w = constrain(Kp_theta * e, -W_MAX, W_MAX); 
+        
+
+        float dx = xd - currentPose.x;
+        float dy = yd - currentPose.y;
+
+        float d = sqrtf(dx * dx + dy * dy);
+
+        if (d >= 0.10f)
+        {
+            inverseKinematics(0.1f, w);
+        }
+        else
+        {
+            inverseKinematics(0.0f, 0.0f);
+            state = 3;
+        }
+    }
+    if ( state == 3) //Initialising array index again
+    {
+        
+        currentPoint += 1; //Initialise again index for new iterations
+        if ( currentPoint >= NUM_POINTS)
+        {
+            state = 4; //Every point is completed
+            currentPoint = 0;
+        }
+        else
+        {
+            state = 0; //Process the next waypoint
+        }
+    }
+    if ( state == 4)
+    {
+         inverseKinematics(0.0f, 0.0f);
+    }
+}
 //--------Task 6 ----
 void task6(){}
 //--------Task 7 ----
@@ -473,13 +628,32 @@ void setup()
 
     if (initMicroROS())
     {
-        Serial.println("Micro-ROS inicializado correctamente");
+    Serial.println("Micro-ROS inicializado correctamente");
+
+    delay(2000);
+
+    // Crear tarea de publicación en el núcleo 0
+    BaseType_t result = xTaskCreatePinnedToCore(
+        odometryPublisherTask,
+        "OdometryPublisher",
+        8192,
+        NULL,
+        1,
+        NULL,
+        0
+    );
+
+    if (result != pdPASS) {
+        Serial.println("Error creando tarea de odometria");
+    }
+    else {
+        Serial.println("Tarea de odometria iniciada");
+    }
     }
     else
     {
         Serial.println("Error inicializando micro-ROS");
     }
-    delay(2000);
 }
 
 //--------Loop code
@@ -491,6 +665,9 @@ void loop()
     if ( currentTask != previousTask)
     {
         state = 0;
+        
+
+        if ( currentTask == TASK_5 ){currentPoint = 0;} //Reset currentPoint if task5 is not completed
         previousTask = currentTask;
     }
    
@@ -502,11 +679,7 @@ void loop()
     { 
         updateOdometry(); //Calculate odometry if the time step ocurred
     }
-    if ( millis() - t_pubodomctrl > t_pubodom)
-    {
-        //publishOdometry(); //Publish odometry
-        t_pubodomctrl = millis(); 
-    }
+
     //Update pid controller of both motors
     motor1.updatePID(&pidControllerM1, update1);
     motor2.updatePID(&pidControllerM2, update2);

@@ -1,0 +1,31 @@
+running egg_info
+creating ../../build/task7pkg/task7pkg.egg-info
+writing ../../build/task7pkg/task7pkg.egg-info/PKG-INFO
+writing dependency_links to ../../build/task7pkg/task7pkg.egg-info/dependency_links.txt
+writing entry points to ../../build/task7pkg/task7pkg.egg-info/entry_points.txt
+writing requirements to ../../build/task7pkg/task7pkg.egg-info/requires.txt
+writing top-level names to ../../build/task7pkg/task7pkg.egg-info/top_level.txt
+writing manifest file '../../build/task7pkg/task7pkg.egg-info/SOURCES.txt'
+reading manifest file '../../build/task7pkg/task7pkg.egg-info/SOURCES.txt'
+writing manifest file '../../build/task7pkg/task7pkg.egg-info/SOURCES.txt'
+running build
+running build_py
+creating /home/kifrixx/differential_robot/build/task7pkg/build
+creating /home/kifrixx/differential_robot/build/task7pkg/build/lib
+creating /home/kifrixx/differential_robot/build/task7pkg/build/lib/task7pkg
+copying task7pkg/__init__.py -> /home/kifrixx/differential_robot/build/task7pkg/build/lib/task7pkg
+running install
+running install_lib
+creating /home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg
+copying /home/kifrixx/differential_robot/build/task7pkg/build/lib/task7pkg/__init__.py -> /home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg
+byte-compiling /home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg/__init__.py to __init__.cpython-310.pyc
+running install_data
+creating /home/kifrixx/differential_robot/install/task7pkg/share/ament_index
+creating /home/kifrixx/differential_robot/install/task7pkg/share/ament_index/resource_index
+creating /home/kifrixx/differential_robot/install/task7pkg/share/ament_index/resource_index/packages
+copying resource/task7pkg -> /home/kifrixx/differential_robot/install/task7pkg/share/ament_index/resource_index/packages
+copying package.xml -> /home/kifrixx/differential_robot/install/task7pkg/share/task7pkg
+running install_egg_info
+Copying ../../build/task7pkg/task7pkg.egg-info to /home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg-0.0.0-py3.10.egg-info
+running install_scripts
+writing list of installed files to '/home/kifrixx/differential_robot/build/task7pkg/install.log'

@@ -1,0 +1,31 @@
+running egg_info
+creating ../../build/Task7/Task7.egg-info
+writing ../../build/Task7/Task7.egg-info/PKG-INFO
+writing dependency_links to ../../build/Task7/Task7.egg-info/dependency_links.txt
+writing entry points to ../../build/Task7/Task7.egg-info/entry_points.txt
+writing requirements to ../../build/Task7/Task7.egg-info/requires.txt
+writing top-level names to ../../build/Task7/Task7.egg-info/top_level.txt
+writing manifest file '../../build/Task7/Task7.egg-info/SOURCES.txt'
+reading manifest file '../../build/Task7/Task7.egg-info/SOURCES.txt'
+writing manifest file '../../build/Task7/Task7.egg-info/SOURCES.txt'
+running build
+running build_py
+creating /home/kifrixx/differential_robot/build/Task7/build
+creating /home/kifrixx/differential_robot/build/Task7/build/lib
+creating /home/kifrixx/differential_robot/build/Task7/build/lib/Task7
+copying Task7/__init__.py -> /home/kifrixx/differential_robot/build/Task7/build/lib/Task7
+running install
+running install_lib
+creating /home/kifrixx/differential_robot/install/Task7/lib/python3.10/site-packages/Task7
+copying /home/kifrixx/differential_robot/build/Task7/build/lib/Task7/__init__.py -> /home/kifrixx/differential_robot/install/Task7/lib/python3.10/site-packages/Task7
+byte-compiling /home/kifrixx/differential_robot/install/Task7/lib/python3.10/site-packages/Task7/__init__.py to __init__.cpython-310.pyc
+running install_data
+creating /home/kifrixx/differential_robot/install/Task7/share/ament_index
+creating /home/kifrixx/differential_robot/install/Task7/share/ament_index/resource_index
+creating /home/kifrixx/differential_robot/install/Task7/share/ament_index/resource_index/packages
+copying resource/Task7 -> /home/kifrixx/differential_robot/install/Task7/share/ament_index/resource_index/packages
+copying package.xml -> /home/kifrixx/differential_robot/install/Task7/share/Task7
+running install_egg_info
+Copying ../../build/Task7/Task7.egg-info to /home/kifrixx/differential_robot/install/Task7/lib/python3.10/site-packages/Task7-0.0.0-py3.10.egg-info
+running install_scripts
+writing list of installed files to '/home/kifrixx/differential_robot/build/Task7/install.log'
