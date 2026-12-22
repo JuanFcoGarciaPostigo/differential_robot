@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'carrot_node = task7pkg.follow_carrot_node:main'
         ],
     },
 )

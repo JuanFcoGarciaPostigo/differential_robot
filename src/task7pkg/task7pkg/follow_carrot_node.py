@@ -24,10 +24,10 @@ class MiNodo(Node):
         self.W_MAX = 0.5         # [rad/s] placeholder
         self.V_REF = 0.1         # [m/s]
         self.TOL_ANGLE = 0.05    # [rad]
-        self.TOL_DIST = 0.10     # [m]
+        self.TOL_DIST = 0.05     # [m]
 
         # Waypoints (x, y) locales, igual que en task5 (poner tu path real)
-        self.path = [(1.0, 0.0), (1.0, 0.0), (1.0, 0.0)]
+        self.path = [(0.5, 0.0), (0.0, 0.5), (0.0, 0.5),(0.0, 0.5)]
         self.num_points = len(self.path)
 
         # --- Estado de la máquina ---

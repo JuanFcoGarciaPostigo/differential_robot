@@ -1,0 +1,24 @@
+[1.437s] Invoking command in '/home/kifrixx/differential_robot/src/task7pkg': PS1=(penv) \[\e]0;\u@\h: \w\a\]${debian_chroot:+($debian_chroot)}\[\033[01;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ PYTHONPATH=/home/kifrixx/differential_robot/build/task7pkg/prefix_override:/home/kifrixx/.platformio/penv/lib/python3.10/site-packages/colcon_core/task/python/colcon_distutils_commands:/home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages:${PYTHONPATH} VIRTUAL_ENV_PROMPT=(penv) /home/kifrixx/.platformio/penv/bin/python -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/task7pkg build --build-base /home/kifrixx/differential_robot/build/task7pkg/build install --record /home/kifrixx/differential_robot/build/task7pkg/install.log --install-scripts $base/lib/task7pkg --single-version-externally-managed install_data
+[1.989s] running egg_info
+[1.991s] writing ../../build/task7pkg/task7pkg.egg-info/PKG-INFO
+[1.992s] writing dependency_links to ../../build/task7pkg/task7pkg.egg-info/dependency_links.txt
+[1.992s] writing entry points to ../../build/task7pkg/task7pkg.egg-info/entry_points.txt
+[1.993s] writing requirements to ../../build/task7pkg/task7pkg.egg-info/requires.txt
+[1.994s] writing top-level names to ../../build/task7pkg/task7pkg.egg-info/top_level.txt
+[2.000s] reading manifest file '../../build/task7pkg/task7pkg.egg-info/SOURCES.txt'
+[2.002s] writing manifest file '../../build/task7pkg/task7pkg.egg-info/SOURCES.txt'
+[2.004s] running build
+[2.005s] running build_py
+[2.005s] copying task7pkg/follow_carrot_node.py -> /home/kifrixx/differential_robot/build/task7pkg/build/lib/task7pkg
+[2.006s] running install
+[2.007s] running install_lib
+[2.008s] copying /home/kifrixx/differential_robot/build/task7pkg/build/lib/task7pkg/follow_carrot_node.py -> /home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg
+[2.010s] byte-compiling /home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg/follow_carrot_node.py to follow_carrot_node.cpython-310.pyc
+[2.015s] running install_data
+[2.015s] running install_egg_info
+[2.021s] removing '/home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg-0.0.0-py3.10.egg-info' (and everything under it)
+[2.022s] Copying ../../build/task7pkg/task7pkg.egg-info to /home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg-0.0.0-py3.10.egg-info
+[2.026s] running install_scripts
+[2.082s] Installing carrot_node script to /home/kifrixx/differential_robot/install/task7pkg/lib/task7pkg
+[2.083s] writing list of installed files to '/home/kifrixx/differential_robot/build/task7pkg/install.log'
+[2.131s] Invoked command in '/home/kifrixx/differential_robot/src/task7pkg' returned '0': PS1=(penv) \[\e]0;\u@\h: \w\a\]${debian_chroot:+($debian_chroot)}\[\033[01;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ PYTHONPATH=/home/kifrixx/differential_robot/build/task7pkg/prefix_override:/home/kifrixx/.platformio/penv/lib/python3.10/site-packages/colcon_core/task/python/colcon_distutils_commands:/home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages:${PYTHONPATH} VIRTUAL_ENV_PROMPT=(penv) /home/kifrixx/.platformio/penv/bin/python -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/task7pkg build --build-base /home/kifrixx/differential_robot/build/task7pkg/build install --record /home/kifrixx/differential_robot/build/task7pkg/install.log --install-scripts $base/lib/task7pkg --single-version-externally-managed install_data

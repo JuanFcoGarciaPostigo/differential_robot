@@ -10,7 +10,8 @@
 #include <rclc/rclc.h>
 //----------Micro-ros type include
 #include <geometry_msgs/msg/pose2_d.h>
-
+#include <rclc/executor.h>
+#include <geometry_msgs/msg/twist.h>
 //---------FreeRtos includes---------
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -29,9 +30,18 @@ rcl_node_t node;
 rcl_publisher_t pose_publisher = rcl_get_zero_initialized_publisher();
 geometry_msgs__msg__Pose2D pose_msg;
 
+//Subcriber variables
+rcl_subscription_t cmd_vel_sub = rcl_get_zero_initialized_subscription();
+geometry_msgs__msg__Twist cmd_vel_msg;
+rclc_executor_t executor;
+
+// Última referencia recibida, compartida entre núcleos
+float cmd_v = 0.0f, cmd_w = 0.0f;
+portMUX_TYPE cmdMux = portMUX_INITIALIZER_UNLOCKED;
+
 // ---------------- Constructive parameters of the Robot ----------------
 const float L = 0.188;
-const float R = 0.034;
+const float R = 0.04;
 
 // ---------------- PWM ----------------
 const int freq = 1000;
@@ -157,8 +167,8 @@ private:
   
 };
 // ---------------- Motores (globales para poder usarlos en loop) ----------------
-motor motor1(27, 26, PPR_encoder, 32, 33); //Motor SGM25, Rueda izquierda
-motor motor2(17, 16, PPR_encoder, 19, 18); //Motor JGA25, Rueda derecha
+motor motor1(27, 26, PPR_encoder, 32, 33); //Motor SGM25, Rueda derecha
+motor motor2(17, 16, PPR_encoder, 19, 18); //Motor JGA25, Rueda izquierda
 
 // ---------------- ISR encoder 1----------------
 void IRAM_ATTR handleEncoderISR1() {
@@ -273,38 +283,7 @@ void selectTask(uint8_t task)
         state = 0;
     }
 }
-//It is commented because we are not using the serialTask but maybe we could use it on the future
-/*void serialTaskSelector()
-{
-    static String input = "";
 
-    while (Serial.available() > 0)
-    {
-        char c = Serial.read();
-
-        if (c == '\n')
-        {
-            int task = input.toInt();
-
-            if (task >= 1 && task <= 7)
-            {
-                currentTask = static_cast<Task>(task - 1);
-                Serial.printf("Tarea seleccionada: %d\n", task);
-            }
-            else
-            {
-                Serial.println("Tarea no valida");
-            }
-
-            input = "";
-        }
-        else if (c != '\r')
-        {
-            input += c;
-        }
-    }
-}
-*/
 //------Standby -----
 void stop()
 {
@@ -379,29 +358,39 @@ void task3()
 //FreeRtos task that run in the other core of the esp32
 void odometryPublisherTask(void * parameter)
 {
-    const TickType_t period = pdMS_TO_TICKS(100);
+    const TickType_t period = pdMS_TO_TICKS(10);   // antes 100
     TickType_t lastWakeTime = xTaskGetTickCount();
 
     Pose localPose;
+    uint8_t count = 0;
 
     while (true)
     {
-        portENTER_CRITICAL(&poseMux);
-        localPose = pose;
-        portEXIT_CRITICAL(&poseMux);
+        // Atender mensajes entrantes (cmd_vel)
+        rclc_executor_spin_some(&executor, RCL_MS_TO_NS(5));
 
-        pose_msg.x = localPose.x;
-        pose_msg.y = localPose.y;
-        pose_msg.theta = localPose.theta;
+        // Publicar la pose cada 10 iteraciones (10 ms x 10 = 100 ms, como antes)
+        if (++count >= 10)
+        {
+            count = 0;
 
-        rcl_ret_t ret = rcl_publish(
-            &pose_publisher,
-            &pose_msg,
-            NULL
-        );
+            portENTER_CRITICAL(&poseMux);
+            localPose = pose;
+            portEXIT_CRITICAL(&poseMux);
 
-        if (ret != RCL_RET_OK) {
-            Serial.printf("rcl_publish error: %d\n", ret);
+            pose_msg.x = localPose.x;
+            pose_msg.y = localPose.y;
+            pose_msg.theta = localPose.theta;
+
+            rcl_ret_t ret = rcl_publish(
+                &pose_publisher,
+                &pose_msg,
+                NULL
+            );
+
+            if (ret != RCL_RET_OK) {
+                Serial.printf("rcl_publish error: %d\n", ret);
+            }
         }
 
         vTaskDelayUntil(&lastWakeTime, period);
@@ -440,10 +429,10 @@ struct Waypoint{
 };
 
 Waypoint path[] = {
-    {0.5f, 0.5f},
     {0.5f, 0.0f},
-    {0.0f, 1.0f},
-    {0.0f, 0.0f}
+    {0.0f, 0.5f},
+    {0.0f, 0.5f},
+    {0.0f, 0.5f}
 };
 const int NUM_POINTS = sizeof(path) / sizeof(path[0]);
 
@@ -515,7 +504,7 @@ void task5()
 
         float d = sqrtf(dx * dx + dy * dy);
 
-        if (d >= 0.10f)
+        if (d >= 0.05f)
         {
             inverseKinematics(0.1f, w);
         }
@@ -545,10 +534,62 @@ void task5()
     }
 }
 //--------Task 6 ----
-void task6(){}
-//--------Task 7 ----
-void task7(){}
+void task6()
+{
+    Pose currentPose = getPose();
+    static float x0 = 0.0; //Begginning pose
+    static float y0 = 0.0;
 
+    if (state == 0)
+    {
+        x0 = currentPose.x;
+        y0 = currentPose.y;
+
+        inverseKinematics(0.1, 0.0);
+        state = 1;
+    }
+    if (state == 1)
+    {
+        float d = sqrt(
+            (currentPose.x - x0) * (currentPose.x - x0) +
+            (currentPose.y - y0) * (currentPose.y - y0)
+        );
+        // float d_min = min(d_izq, min(d_cen, d_der)); // d as the distance of each value
+
+        // if (d >= 2.0 || d_min < DISTANCIA_MINIMA )
+        // {
+        //     inverseKinematics(0.0, 0.0);
+        //     state = 2;
+        // }
+        // else
+        // {
+        //     inverseKinematics(0.1f, 0.0f);
+        // }
+    }
+}
+
+//--------Task 7 ----
+void cmd_vel_callback(const void* msgin)
+{
+    const geometry_msgs__msg__Twist* m = (const geometry_msgs__msg__Twist*)msgin;
+
+    portENTER_CRITICAL(&cmdMux);
+    cmd_v = m->linear.x;
+    cmd_w = m->angular.z;
+    portEXIT_CRITICAL(&cmdMux);
+}
+
+void task7()
+{
+    float v, w;
+
+    portENTER_CRITICAL(&cmdMux);
+    v = cmd_v;
+    w = cmd_w;
+    portEXIT_CRITICAL(&cmdMux);
+
+    inverseKinematics(v, w);
+}
 //--------Micro-Ros initialisation function-------
 bool initMicroROS()
 {
@@ -577,6 +618,23 @@ bool initMicroROS()
         "/Pose2D") != RCL_RET_OK)
         return false;
 
+    // Initialize vel message
+    geometry_msgs__msg__Twist__init(&cmd_vel_msg);
+    // Subscriber 
+    if (rclc_subscription_init_default(
+        &cmd_vel_sub,
+        &node,
+        ROSIDL_GET_MSG_TYPE_SUPPORT(geometry_msgs, msg, Twist),
+        "/cmd_vel") != RCL_RET_OK)
+        return false;
+
+    if (rclc_executor_init(&executor, &support.context, 1, &allocator) != RCL_RET_OK)
+        return false;
+
+    if (rclc_executor_add_subscription(
+        &executor, &cmd_vel_sub, &cmd_vel_msg,
+        &cmd_vel_callback, ON_NEW_DATA) != RCL_RET_OK)
+        return false;
     return true;
 }
 void setup()
