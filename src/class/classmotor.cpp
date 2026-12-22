@@ -41,7 +41,7 @@ portMUX_TYPE cmdMux = portMUX_INITIALIZER_UNLOCKED;
 
 // ---------------- Constructive parameters of the Robot ----------------
 const float L = 0.188;
-const float R = 0.04;
+const float R = 0.034;
 
 // ---------------- PWM ----------------
 const int freq = 1000;
@@ -169,6 +169,125 @@ private:
 // ---------------- Motores (globales para poder usarlos en loop) ----------------
 motor motor1(27, 26, PPR_encoder, 32, 33); //Motor SGM25, Rueda derecha
 motor motor2(17, 16, PPR_encoder, 19, 18); //Motor JGA25, Rueda izquierda
+
+
+// ---------------- Sensores ultrasonicos (lectura no bloqueante) ----------------
+// Orden: 0 = izquierdo, 1 = central, 2 = derecho.
+const uint8_t N_SENS = 3;
+const uint8_t TRIG[N_SENS] = {14, 22, 23};
+const uint8_t ECHO[N_SENS] = {13, 35, 34};
+
+const float DISTANCIA_MINIMA = 20.0f;       // cm
+const float HIST_OBSTACULO = 3.0f;          // histéresis para evitar parpadeos
+const unsigned long INTERVALO_DISPARO_MS = 20; // un sensor cada 20 ms; cada uno cada 60 ms
+
+float distanciaSensor[N_SENS] = {999.0f, 999.0f, 999.0f};
+bool obstaculoSensor[N_SENS] = {false, false, false};
+int cuentaCerca[N_SENS] = {0, 0, 0};
+int cuentaLejos[N_SENS] = {0, 0, 0};
+bool obstaculo = false;
+
+volatile unsigned long inicioEcho[N_SENS] = {0, 0, 0};
+volatile unsigned long duracionEcho[N_SENS] = {0, 0, 0};
+volatile bool ecoNuevo[N_SENS] = {false, false, false};
+portMUX_TYPE echoMux = portMUX_INITIALIZER_UNLOCKED;
+
+void IRAM_ATTR medirEcho(uint8_t i)
+{
+    if (digitalRead(ECHO[i]) == HIGH)
+    {
+        inicioEcho[i] = micros();
+    }
+    else
+    {
+        unsigned long inicio = inicioEcho[i];
+        if (inicio != 0)
+        {
+            portENTER_CRITICAL_ISR(&echoMux);
+            duracionEcho[i] = micros() - inicio;
+            ecoNuevo[i] = true;
+            inicioEcho[i] = 0;
+            portEXIT_CRITICAL_ISR(&echoMux);
+        }
+    }
+}
+
+void IRAM_ATTR ecoIzquierdoISR() { medirEcho(0); }
+void IRAM_ATTR ecoCentralISR()   { medirEcho(1); }
+void IRAM_ATTR ecoDerechoISR()   { medirEcho(2); }
+
+void decidirObstaculo(uint8_t i)
+{
+    if (distanciaSensor[i] < DISTANCIA_MINIMA)
+    {
+        cuentaLejos[i] = 0;
+        if (cuentaCerca[i] < 2) cuentaCerca[i]++;
+        if (cuentaCerca[i] >= 2) obstaculoSensor[i] = true;
+    }
+    else if (distanciaSensor[i] > DISTANCIA_MINIMA + HIST_OBSTACULO)
+    {
+        cuentaCerca[i] = 0;
+        if (cuentaLejos[i] < 3) cuentaLejos[i]++;
+        if (cuentaLejos[i] >= 3) obstaculoSensor[i] = false;
+    }
+
+    obstaculo = obstaculoSensor[0] || obstaculoSensor[1] || obstaculoSensor[2];
+}
+
+void dispararSensor(uint8_t i)
+{
+    digitalWrite(TRIG[i], LOW);
+    delayMicroseconds(2);
+    digitalWrite(TRIG[i], HIGH);
+    delayMicroseconds(10);
+    digitalWrite(TRIG[i], LOW);
+}
+
+// Se llama continuamente desde loop(). Nunca espera al pulso ECHO:
+// las interrupciones miden su duración mientras el PID sigue trabajando.
+void actualizarUltrasonicos()
+{
+    static uint8_t turno = 0;
+    static unsigned long ultimoDisparo = 0;
+    static bool disparado[N_SENS] = {false, false, false};
+
+    const unsigned long ahora = millis();
+    if (ahora - ultimoDisparo < INTERVALO_DISPARO_MS) return;
+    ultimoDisparo = ahora;
+
+    // Recoger el eco del disparo anterior de este sensor.
+    unsigned long ancho = 0;
+    bool recibido = false;
+    portENTER_CRITICAL(&echoMux);
+    if (ecoNuevo[turno])
+    {
+        ancho = duracionEcho[turno];
+        ecoNuevo[turno] = false;
+        recibido = true;
+    }
+    portEXIT_CRITICAL(&echoMux);
+
+    if (disparado[turno])
+    {
+        if (recibido && ancho > 0)
+        {
+            float d = ancho * 0.0343f / 2.0f;
+            distanciaSensor[turno] = (d <= 300.0f) ? d : 999.0f;
+        }
+        else
+        {
+            distanciaSensor[turno] = 999.0f; // sin eco: no se detecta obstáculo
+        }
+        decidirObstaculo(turno);
+    }
+
+    // Disparar solo un sensor cada vez para reducir interferencias entre ecos.
+    dispararSensor(turno);
+    disparado[turno] = true;
+
+    turno++;
+    if (turno >= N_SENS) turno = 0;
+}
 
 // ---------------- ISR encoder 1----------------
 void IRAM_ATTR handleEncoderISR1() {
@@ -536,35 +655,37 @@ void task5()
 //--------Task 6 ----
 void task6()
 {
-    Pose currentPose = getPose();
-    static float x0 = 0.0; //Begginning pose
-    static float y0 = 0.0;
+    static float x0 = 0.0f;
+    static float y0 = 0.0f;
 
     if (state == 0)
     {
+        Pose currentPose = getPose();
         x0 = currentPose.x;
         y0 = currentPose.y;
-
-        inverseKinematics(0.1, 0.0);
         state = 1;
     }
+
     if (state == 1)
     {
-        float d = sqrt(
+        Pose currentPose = getPose();
+        float d = sqrtf(
             (currentPose.x - x0) * (currentPose.x - x0) +
             (currentPose.y - y0) * (currentPose.y - y0)
         );
-        // float d_min = min(d_izq, min(d_cen, d_der)); // d as the distance of each value
 
-        // if (d >= 2.0 || d_min < DISTANCIA_MINIMA )
-        // {
-        //     inverseKinematics(0.0, 0.0);
-        //     state = 2;
-        // }
-        // else
-        // {
-        //     inverseKinematics(0.1f, 0.0f);
-        // }
+        if (d >= 2.0f)
+        {
+            inverseKinematics(0.0f, 0.0f);
+            state = 2;
+            return;
+        }
+
+        // La lectura ultrasónica no bloquea el control PID.
+        if (obstaculoSensor[1])
+            inverseKinematics(0.0f, 0.0f);
+        else
+            inverseKinematics(0.1f, 0.0f);
     }
 }
 
@@ -643,6 +764,23 @@ void setup()
     Serial.begin(115200);
     Serial.setTimeout(20);
 
+
+    // Inicializacion de los sensores ultrasonicos
+    pinMode(TRIG[0], OUTPUT);
+    pinMode(ECHO[0], INPUT);
+    pinMode(TRIG[1], OUTPUT);
+    pinMode(ECHO[1], INPUT);
+    pinMode(TRIG[2], OUTPUT);
+    pinMode(ECHO[2], INPUT);
+
+    digitalWrite(TRIG[0], LOW);
+    digitalWrite(TRIG[1], LOW);
+    digitalWrite(TRIG[2], LOW);
+
+    attachInterrupt(digitalPinToInterrupt(ECHO[0]), ecoIzquierdoISR, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(ECHO[1]), ecoCentralISR, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(ECHO[2]), ecoDerechoISR, CHANGE);
+
    
     //Initialisation of the motor
     motor1.begin();
@@ -718,6 +856,7 @@ void setup()
 void loop()
 {
     handleWebServer();
+    actualizarUltrasonicos();
     static Task previousTask = currentTask; //Keeps the value between calls, it is only assigned to currentTask once
 
     if ( currentTask != previousTask)
@@ -753,4 +892,5 @@ void loop()
         case TASK_6: task6(); break;
         case TASK_7: task7(); break;
     }
+
 }
