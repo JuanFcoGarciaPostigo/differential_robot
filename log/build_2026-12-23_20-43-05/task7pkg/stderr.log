@@ -1,0 +1,5 @@
+  File "/home/kifrixx/differential_robot/install/task7pkg/lib/python3.10/site-packages/task7pkg/follow_carrot_node.py", line 1
+    ```python
+    ^
+SyntaxError: invalid syntax
+

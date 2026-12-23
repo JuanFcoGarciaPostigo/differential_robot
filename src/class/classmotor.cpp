@@ -41,7 +41,7 @@ portMUX_TYPE cmdMux = portMUX_INITIALIZER_UNLOCKED;
 
 // ---------------- Constructive parameters of the Robot ----------------
 const float L = 0.188;
-const float R = 0.034;
+const float R = 0.0345;
 
 // ---------------- PWM ----------------
 const int freq = 1000;
@@ -549,29 +549,33 @@ struct Waypoint{
 
 Waypoint path[] = {
     {0.5f, 0.0f},
+    {0.5f, 0.5f},
     {0.0f, 0.5f},
-    {0.0f, 0.5f},
-    {0.0f, 0.5f}
+    {0.0f, 0.0f}
 };
 const int NUM_POINTS = sizeof(path) / sizeof(path[0]);
 
 int currentPoint = 0;
+
+const float LOOKAHEAD = 0.8f;   // [m] cambio de waypoint intermedio
+const float GOAL_TOL  = 0.03f;   // [m] tolerancia en el punto final
+const float V_REF     = 0.1f;    // [m/s] velocidad de avance
+
 void task5()
 {
+    static float x0, y0, theta0;   // pose inicial de la trayectoria
+    static float xd, yd;           // waypoint actual en coordenadas globales
 
-    static float theta_d;
-    static float x0, y0, theta0;
-    static float xd, yd;
-    Pose currentPose;
-
+    // Estado 0: preparar el waypoint
     if (state == 0)
     {
-        currentPose = getPose();
-
-        // Guardar origen de la trayectoria
-        x0 = currentPose.x;
-        y0 = currentPose.y;
-        theta0 = currentPose.theta;
+        if (currentPoint == 0)     // el origen se guarda solo al empezar
+        {
+            Pose startPose = getPose();
+            x0 = startPose.x;
+            y0 = startPose.y;
+            theta0 = startPose.theta;
+        }
 
         // Transformar waypoint local a coordenadas globales
         xd = x0 + path[currentPoint].x * cosf(theta0)
@@ -580,76 +584,79 @@ void task5()
         yd = y0 + path[currentPoint].x * sinf(theta0)
                 + path[currentPoint].y * cosf(theta0);
 
-        theta_d = atan2f(yd - currentPose.y,
-                        xd - currentPose.x);
-
-        state = 1;
+        state = (currentPoint == 0) ? 1 : 2;   // girar parado solo al inicio
     }
 
-    // TURNING TO THE OBJECTIVE
+    // Estado 1: orientarse hacia el primer punto
     if (state == 1)
     {
-        currentPose = getPose();
+        Pose currentPose = getPose();
 
+        float theta_d = atan2f(yd - currentPose.y, xd - currentPose.x);
         float e = theta_d - currentPose.theta;
         e = atan2f(sinf(e), cosf(e));
-
-        float w = constrain(Kp_theta * e, -W_MAX, W_MAX);
-
-        inverseKinematics(0.0f, w);
 
         if (fabsf(e) < 0.03f)
         {
             inverseKinematics(0.0f, 0.0f);
-
-            // Guardar orientación al terminar el giro
-            theta0 = currentPose.theta;
-
             state = 2;
         }
+        else
+        {
+            float w = constrain(Kp_theta * e, -W_MAX, W_MAX);
+            inverseKinematics(0.0f, w);
+        }
     }
-    // SECOND PHASE: MOVING TO THE OBJECTIVE
+
+    // Estado 2: avanzar apuntando continuamente al waypoint
     if (state == 2)
     {
-        currentPose = getPose();
-
-        float e = theta0 - currentPose.theta;
-        e = atan2f(sinf(e), cosf(e));                  // normaliza a [-pi, pi]
-        float w = constrain(Kp_theta * e, -W_MAX, W_MAX); 
-        
+        Pose currentPose = getPose();
 
         float dx = xd - currentPose.x;
         float dy = yd - currentPose.y;
-
         float d = sqrtf(dx * dx + dy * dy);
 
-        if (d >= 0.05f)
+        float theta_d = atan2f(dy, dx);
+        float e = theta_d - currentPose.theta;
+        e = atan2f(sinf(e), cosf(e));
+
+        bool isLast = (currentPoint == NUM_POINTS - 1);
+        float radius = isLast ? GOAL_TOL : LOOKAHEAD;
+
+        if (d >= radius)
         {
-            inverseKinematics(0.1f, w);
+            float w = constrain(Kp_theta * e, -W_MAX, W_MAX);
+            float v = V_REF * fmaxf(0.0f, cosf(e));   // frena si está desalineado
+            inverseKinematics(v, w);
         }
         else
         {
-            inverseKinematics(0.0f, 0.0f);
-            state = 3;
+            if (isLast) inverseKinematics(0.0f, 0.0f);
+            state = 3;                                // en intermedios no se para
         }
     }
-    if ( state == 3) //Initialising array index again
+
+    // Estado 3: pasar al siguiente waypoint
+    if (state == 3)
     {
-        
-        currentPoint += 1; //Initialise again index for new iterations
-        if ( currentPoint >= NUM_POINTS)
+        currentPoint++;
+
+        if (currentPoint >= NUM_POINTS)
         {
-            state = 4; //Every point is completed
             currentPoint = 0;
+            state = 4;             // trayectoria completada
         }
         else
         {
-            state = 0; //Process the next waypoint
+            state = 0;
         }
     }
-    if ( state == 4)
+
+    // Estado 4: robot parado
+    if (state == 4)
     {
-         inverseKinematics(0.0f, 0.0f);
+        inverseKinematics(0.0f, 0.0f);
     }
 }
 //--------Task 6 ----
